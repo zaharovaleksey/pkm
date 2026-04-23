@@ -1,0 +1,839 @@
+{
+  "name": "Telegram Audio Transcription Bot v3",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "da95e734-00f8-4170-a19c-aaddc79af978",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1296,
+        1376
+      ],
+      "webhookId": "telegram-audio-bot-webhook-v2",
+      "credentials": {
+        "telegramApi": {
+          "id": "aabBD1pBUklyvsEu",
+          "name": "Управление проектами"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-voice",
+              "leftValue": "={{ $json.message.voice !== undefined || $json.message.audio !== undefined }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c91ff306-5433-4202-84cb-e2adaab61867",
+      "name": "Is Audio or Voice?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1088,
+        1376
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-size",
+              "leftValue": "={{ ($json.message.voice ? $json.message.voice.file_size : $json.message.audio.file_size) <= 20000000 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "57289daa-be5e-4211-a68f-b8edee2f0d82",
+      "name": "File Size <= 20 MB?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -864,
+        1264
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.message.voice ? $json.message.voice.file_id : $json.message.audio.file_id }}",
+        "additionalFields": {}
+      },
+      "id": "07caa2e9-d3fd-49a2-9019-f699913ff61b",
+      "name": "Download Audio from Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -640,
+        1184
+      ],
+      "webhookId": "e3544801-411e-45b8-a8c1-f860fd7b3395",
+      "credentials": {
+        "telegramApi": {
+          "id": "aabBD1pBUklyvsEu",
+          "name": "Управление проектами"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "⚠️ *Файл слишком большой*\n\nТелеграм-боты могут скачивать файлы только до 20 МБ.\n\n*Как решить:*\n• Разбейте запись на части по 15–18 МБ\n• Конвертируйте в OGG/Opus 32kbps — час записи ~14 МБ",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "de1a1ed3-6605-46ae-92b3-dd79e0a3c083",
+      "name": "Send File Too Large Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -640,
+        1376
+      ],
+      "webhookId": "86177c57-ec1e-4839-81d3-419e97922d8c",
+      "credentials": {
+        "telegramApi": {
+          "id": "aabBD1pBUklyvsEu",
+          "name": "Управление проектами"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        -416,
+        1088
+      ],
+      "id": "f81ed98c-ca00-4283-a90e-473a74baa68f",
+      "name": "Transcribe a recording",
+      "credentials": {
+        "openAiApi": {
+          "id": "Ih9o24FAkodMvdiL",
+          "name": "OpenAI My personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const transcription = $input.item.json.text || '';\nconst triggerData = $('Telegram Trigger').item.json;\nconst chatId = triggerData.message.chat.id;\nconst fromName = [triggerData.message.from.first_name, triggerData.message.from.last_name].filter(Boolean).join(' ') || 'Unknown';\nconst date = new Date().toISOString().replace('T', ' ').substring(0, 19);\n\nconst audioMeta = triggerData.message.voice || triggerData.message.audio || {};\nconst durationSec = audioMeta.duration || 0;\nconst durationMin = Math.floor(durationSec / 60);\nconst durationSecRem = durationSec % 60;\nconst durationStr = `${durationMin}:${String(durationSecRem).padStart(2, '0')}`;\nconst originalFileName = audioMeta.file_name || 'audio';\n\nconst fileContent = `ТРАНСКРИПЦИЯ ДЕЛОВОЙ ВСТРЕЧИ\n` +\n  `${'='.repeat(50)}\n` +\n  `Дата транскрипции : ${date}\n` +\n  `Участник          : ${fromName}\n` +\n  `Исходный файл     : ${originalFileName}\n` +\n  `Длительность      : ${durationStr}\n` +\n  `${'='.repeat(50)}\n\n` +\n  transcription +\n  `\n\n${'='.repeat(50)}\n` +\n  `Создано автоматически через OpenAI Whisper-1`;\n\nconst buffer = Buffer.from(fileContent, 'utf8');\nconst safeDate = date.replace(/[: ]/g, '-');\nconst fileName = `transcript_${safeDate}.txt`;\n\nreturn [{\n  json: {\n    chatId,\n    fileName,\n    transcriptionText: transcription,\n    durationStr,\n    fromName,\n    date,\n    originalFileName\n  },\n  binary: {\n    data: {\n      data: buffer.toString('base64'),\n      mimeType: 'text/plain',\n      fileName,\n      fileExtension: 'txt'\n    }\n  }\n}];"
+      },
+      "id": "cbb31591-e778-4efa-9d51-beccd9ff0742",
+      "name": "Build TXT File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -192,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendDocument",
+        "chatId": "={{ $json.chatId }}",
+        "binaryData": true,
+        "additionalFields": {
+          "caption": "✅ Транскрипция готова! ({{ $json.durationStr }})\n\n📋 Начало:\n{{ $json.transcriptionText.substring(0, 200) }}{{ $json.transcriptionText.length > 200 ? '...' : '' }}\n\n⏳ Анализирую встречу..."
+        }
+      },
+      "id": "8803d082-ca67-40ba-99c7-07c9cb374ea7",
+      "name": "Send TXT to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        32,
+        1184
+      ],
+      "webhookId": "86f0054e-81ea-4bfc-8d68-036fb23c2b48",
+      "credentials": {
+        "telegramApi": {
+          "id": "aabBD1pBUklyvsEu",
+          "name": "Управление проектами"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "⚠️ Пожалуйста, отправьте голосовое сообщение или аудиофайл.\n\nПоддерживаемые форматы: голосовые сообщения Telegram, MP3, OGG, M4A, WAV (до 20 МБ).",
+        "additionalFields": {}
+      },
+      "id": "5f75a0fd-90c6-4c29-bf7d-da5ffbfac3aa",
+      "name": "Send Not Audio Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -864,
+        1488
+      ],
+      "webhookId": "56cd07c5-8ffb-4311-a864-4476b82c2f52",
+      "credentials": {
+        "telegramApi": {
+          "id": "aabBD1pBUklyvsEu",
+          "name": "Управление проектами"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const buildNode = $('Build TXT File').item.json;\nconst transcription = buildNode.transcriptionText || '';\n\n// Truncate to 3000 chars for classification — saves tokens\nconst excerpt = transcription.substring(0, 3000);\n\nconst body = JSON.stringify({\n  model: 'gpt-4o-mini',\n  max_tokens: 20,\n  temperature: 0,\n  messages: [\n    {\n      role: 'user',\n      content: `Ты — ассистент для анализа деловых встреч.\\n\\nПроанализируй транскрипт ниже и определи тип встречи. Верни ТОЛЬКО одно из значений без кавычек и объяснений:\\n- interview\\n- project_meeting\\n- one_to_one\\n- conference\\n- content_meeting\\n- presentation\\n\\nТранскрипт:\\n${excerpt}`\n    }\n  ]\n});\n\nreturn [{\n  json: {\n    chatId: buildNode.chatId,\n    transcriptionText: buildNode.transcriptionText,\n    fromName: buildNode.fromName,\n    date: buildNode.date,\n    durationStr: buildNode.durationStr,\n    originalFileName: buildNode.originalFileName,\n    requestBody: body\n  }\n}];"
+      },
+      "id": "f0dff458-3f2c-42a6-a432-bf89b3c5edd6",
+      "name": "Prepare Classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.requestBody }}",
+        "options": {}
+      },
+      "id": "ebeb3e6c-99b3-47b0-92ff-97af3fd00591",
+      "name": "Classify Meeting Type",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        1184
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "Ih9o24FAkodMvdiL",
+          "name": "OpenAI My personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawType = ($json.choices?.[0]?.message?.content || 'project_meeting').trim().toLowerCase();\nconst validTypes = ['interview', 'project_meeting', 'one_to_one', 'conference', 'content_meeting', 'presentation'];\nconst meetingType = validTypes.includes(rawType) ? rawType : 'project_meeting';\n\nconst buildNode = $('Build TXT File').item.json;\n\nreturn [{\n  json: {\n    meetingType,\n    chatId: buildNode.chatId,\n    transcriptionText: buildNode.transcriptionText,\n    fromName: buildNode.fromName,\n    date: buildNode.date,\n    durationStr: buildNode.durationStr,\n    originalFileName: buildNode.originalFileName\n  }\n}];"
+      },
+      "id": "9991d903-03a7-4f42-bb70-f6ed97f79f00",
+      "name": "Extract Meeting Type",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.meetingType }}",
+                    "rightValue": "interview",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "interview"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.meetingType }}",
+                    "rightValue": "project_meeting",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "project_meeting"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.meetingType }}",
+                    "rightValue": "one_to_one",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "one_to_one"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.meetingType }}",
+                    "rightValue": "conference",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "conference"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.meetingType }}",
+                    "rightValue": "content_meeting",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "content_meeting"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "47c3ebce-e942-4f90-97e5-69e027860c4f",
+      "name": "Switch Meeting Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        928,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json;\nconst t = d.transcriptionText || '';\nconst prompt = `Ты — опытный HR-аналитик. Проанализируй транскрипт собеседования и подготовь структурированный отчёт на русском языке.\\n\\nВАЖНО: Каждый блок начинай ТОЧНО с указанного заголовка БЛОК_N_ИМЯ на отдельной строке.\\n\\nТранскрипт:\\n${t}\\n\\n---\\nСформируй отчёт строго в следующем формате:\\n\\nБЛОК_1_МЕТА\\n📋 Тип встречи: Собеседование\\n📅 Дата: ${d.date}\\n⏱ Длительность: ${d.durationStr}\\n👤 Кандидат: [имя из транскрипта или «не установлено»]\\n👥 Интервьюеры: [список]\\n🏷 Теги: [через пробел, формат #проект_X #имя_Y #тема_Z]\\n\\nБЛОК_2_ОЦЕНКА\\n⭐ Общее впечатление: [1-5] — [одно предложение]\\n✅ Сильные стороны:\\n• [пункт]\\n❌ Слабые стороны / красные флаги:\\n• [пункт]\\n📝 Рекомендация: [нанять / взять в резерв / отказать] — [обоснование 2-3 предложения]\\n\\nБЛОК_3_ДЕТАЛИ\\n🎯 Позиция: [на какую роль]\\n💬 Ключевые моменты из ответов кандидата:\\n• [пункт]\\n❓ Открытые вопросы / что стоит уточнить:\\n• [пункт]`;\n\nconst body = JSON.stringify({\n  model: 'gpt-4o',\n  max_tokens: 2000,\n  temperature: 0.3,\n  messages: [{ role: 'user', content: prompt }]\n});\n\nreturn [{ json: { ...d, requestBody: body } }];"
+      },
+      "id": "70357916-9159-413c-98a1-c912005df484",
+      "name": "Prompt: Interview",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json;\nconst t = d.transcriptionText || '';\nconst prompt = `Ты — бизнес-аналитик и эксперт по операционной эффективности. Проанализируй транскрипт рабочей встречи и подготовь структурированный отчёт на русском языке.\\n\\nВАЖНО: Каждый блок начинай ТОЧНО с указанного заголовка БЛОК_N_ИМЯ на отдельной строке.\\n\\nТранскрипт:\\n${t}\\n\\n---\\nСформируй отчёт строго в следующем формате:\\n\\nБЛОК_1_МЕТА\\n📋 Тип встречи: Рабочая встреча по проекту\\n📅 Дата: ${d.date}\\n⏱ Длительность: ${d.durationStr}\\n👥 Участники: [список имён из транскрипта]\\n🏷 Теги: [через пробел, формат #проект_X #имя_Y #тема_Z]\\n\\nБЛОК_2_СУТЬ\\n🎯 Цель встречи: [одно предложение]\\n📌 Что обсуждалось:\\n• [пункт]\\n🔑 Ключевые решения:\\n• [пункт — если не было, напиши «решений не принято»]\\n⚠️ Проблемы и риски:\\n• [пункт — если не выявлено, напиши «не выявлено»]\\n\\nБЛОК_3_ЭФФЕКТИВНОСТЬ\\n⚡ Цель встречи достигнута: [да / частично / нет]\\n📊 Качество дискуссии: [1-5] — [комментарий одним предложением]\\n✅ Что прошло хорошо:\\n• [пункт]\\n🔧 Что можно улучшить:\\n• [пункт]\\n\\nБЛОК_4_ДЕЙСТВИЯ\\n✅ Договорённости и задачи:\\n• [что] — [кто] — [срок или «срок не обозначен»]\\n❓ Открытые вопросы:\\n• [пункт — если нет, напиши «нет»]`;\n\nconst body = JSON.stringify({\n  model: 'gpt-4o',\n  max_tokens: 2000,\n  temperature: 0.3,\n  messages: [{ role: 'user', content: prompt }]\n});\n\nreturn [{ json: { ...d, requestBody: body } }];"
+      },
+      "id": "fcd8441a-7451-4343-ba83-91e3bfc5b8a0",
+      "name": "Prompt: Project Meeting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json;\nconst t = d.transcriptionText || '';\nconst prompt = `Ты — HR-бизнес-партнёр и коуч. Проанализируй транскрипт встречи 1-на-1 и подготовь структурированный отчёт на русском языке.\\n\\nВАЖНО: Каждый блок начинай ТОЧНО с указанного заголовка БЛОК_N_ИМЯ на отдельной строке.\\n\\nТранскрипт:\\n${t}\\n\\n---\\nСформируй отчёт строго в следующем формате:\\n\\nБЛОК_1_МЕТА\\n📋 Тип встречи: One-to-one\\n📅 Дата: ${d.date}\\n⏱ Длительность: ${d.durationStr}\\n👥 Участники: [руководитель и сотрудник из транскрипта]\\n🏷 Теги: [через пробел, формат #проект_X #имя_Y #тема_Z]\\n\\nБЛОК_2_СУТЬ\\n🎯 Повестка встречи: [основные темы одним предложением]\\n💬 Основные темы разговора:\\n• [пункт]\\n🌡 Тональность и состояние сотрудника: [краткая оценка]\\n🔑 Ключевые инсайты:\\n• [пункт]\\n\\nБЛОК_3_ЭФФЕКТИВНОСТЬ\\n⚡ Цель встречи достигнута: [да / частично / нет]\\n📊 Качество диалога: [1-5] — [комментарий одним предложением]\\n✅ Что прошло хорошо:\\n• [пункт]\\n🔧 Что можно улучшить:\\n• [пункт]\\n\\nБЛОК_4_ДЕЙСТВИЯ\\n✅ Договорённости:\\n• [что] — [кто] — [срок или «срок не обозначен»]\\n❓ Открытые вопросы:\\n• [пункт — если нет, напиши «нет»]`;\n\nconst body = JSON.stringify({\n  model: 'gpt-4o',\n  max_tokens: 2000,\n  temperature: 0.3,\n  messages: [{ role: 'user', content: prompt }]\n});\n\nreturn [{ json: { ...d, requestBody: body } }];"
+      },
+      "id": "bfc28dab-640a-4c52-a6ce-541b7549d916",
+      "name": "Prompt: One-to-One",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json;\nconst t = d.transcriptionText || '';\nconst prompt = `Ты — аналитик и куратор знаний. Проанализируй транскрипт конференции или публичного выступления и подготовь структурированный отчёт на русском языке.\\n\\nВАЖНО: Каждый блок начинай ТОЧНО с указанного заголовка БЛОК_N_ИМЯ на отдельной строке.\\n\\nТранскрипт:\\n${t}\\n\\n---\\nСформируй отчёт строго в следующем формате:\\n\\nБЛОК_1_МЕТА\\n📋 Тип встречи: Конференция / Выступление\\n📅 Дата: ${d.date}\\n⏱ Длительность: ${d.durationStr}\\n🎤 Спикеры: [список из транскрипта]\\n🏷 Теги: [через пробел, формат #тема_X #спикер_Y #организация_Z]\\n\\nБЛОК_2_ТЕЗИСЫ\\n📌 Основная тема и контекст: [2-3 предложения]\\n🔑 Ключевые тезисы:\\n• [тезис — кто сказал]\\n💡 Идеи и инсайты для применения:\\n• [пункт]\\n\\nБЛОК_3_QA\\n❓ Вопросы из зала и важные реплики:\\n• [вопрос] — [краткий ответ]\\n📎 Что стоит изучить дополнительно:\\n• [пункт — если нет, напиши «нет»]`;\n\nconst body = JSON.stringify({\n  model: 'gpt-4o',\n  max_tokens: 2000,\n  temperature: 0.3,\n  messages: [{ role: 'user', content: prompt }]\n});\n\nreturn [{ json: { ...d, requestBody: body } }];"
+      },
+      "id": "cd5828d5-439d-46f5-9291-b1c0e9802677",
+      "name": "Prompt: Conference",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        1344
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json;\nconst t = d.transcriptionText || '';\nconst prompt = `Ты — контент-стратег и редактор. Проанализируй транскрипт контентной встречи и подготовь структурированный отчёт на русском языке.\\n\\nВАЖНО: Каждый блок начинай ТОЧНО с указанного заголовка БЛОК_N_ИМЯ на отдельной строке.\\n\\nТранскрипт:\\n${t}\\n\\n---\\nСформируй отчёт строго в следующем формате:\\n\\nБЛОК_1_МЕТА\\n📋 Тип встречи: Контентная встреча\\n📅 Дата: ${d.date}\\n⏱ Длительность: ${d.durationStr}\\n👥 Участники: [список имён из транскрипта]\\n🏷 Теги: [через пробел, формат #проект_X #имя_Y #тема_Z]\\n\\nБЛОК_2_ИДЕИ\\n🎯 Тема / задача встречи: [одно предложение]\\n💡 Все идеи и предложения:\\n• [идея]\\n✅ Взяли в работу:\\n• [идея] — [кто ответственный]\\n❌ Отклонили:\\n• [идея] — [причина]\\n\\nБЛОК_3_ИТОГИ\\n🔑 Ключевые выводы:\\n• [пункт]\\n❓ Открытые вопросы:\\n• [пункт — если нет, напиши «нет»]`;\n\nconst body = JSON.stringify({\n  model: 'gpt-4o',\n  max_tokens: 2000,\n  temperature: 0.3,\n  messages: [{ role: 'user', content: prompt }]\n});\n\nreturn [{ json: { ...d, requestBody: body } }];"
+      },
+      "id": "6bbb3df3-ae50-4404-9614-5fe2e52dd30f",
+      "name": "Prompt: Content Meeting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json;\nconst t = d.transcriptionText || '';\nconst prompt = `Ты — аналитик. Проанализируй транскрипт презентации или встречи и подготовь структурированный отчёт на русском языке.\\n\\nВАЖНО: Каждый блок начинай ТОЧНО с указанного заголовка БЛОК_N_ИМЯ на отдельной строке.\\n\\nТранскрипт:\\n${t}\\n\\n---\\nСформируй отчёт строго в следующем формате:\\n\\nБЛОК_1_МЕТА\\n📋 Тип встречи: Презентация\\n📅 Дата: ${d.date}\\n⏱ Длительность: ${d.durationStr}\\n🎤 Докладчики: [список из транскрипта]\\n👥 Аудитория: [список или «не определено»]\\n🏷 Теги: [через пробел, формат #тема_X #спикер_Y #проект_Z]\\n\\nБЛОК_2_СОДЕРЖАНИЕ\\n🎯 Тема презентации: [одно предложение]\\n📌 Ключевые разделы:\\n• [раздел] — [суть]\\n🔑 Главные тезисы:\\n• [тезис]\\n💡 Выводы и рекомендации:\\n• [пункт]\\n\\nБЛОК_3_QA\\n❓ Вопросы и ответы:\\n• [вопрос] — [ответ]\\n📎 Что стоит изучить дополнительно:\\n• [пункт — если нет, напиши «нет»]`;\n\nconst body = JSON.stringify({\n  model: 'gpt-4o',\n  max_tokens: 2000,\n  temperature: 0.3,\n  messages: [{ role: 'user', content: prompt }]\n});\n\nreturn [{ json: { ...d, requestBody: body } }];"
+      },
+      "id": "fa84790c-7b34-4f33-9a85-2362459293a6",
+      "name": "Prompt: Presentation / Other",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        1664
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.requestBody }}",
+        "options": {}
+      },
+      "id": "2dd17bf3-28f7-4683-bcd7-6fa7ff815b3a",
+      "name": "Generate Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        1264
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "Ih9o24FAkodMvdiL",
+          "name": "OpenAI My personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawResponse = $json.choices?.[0]?.message?.content || '';\nconst chatId = $('Build TXT File').item.json.chatId;\n\n// Split by БЛОК_ markers\nconst parts = rawResponse.split(/(?=БЛОК_\\d+_)/).filter(b => b.trim().length > 0);\n\n// Strip the БЛОК_N_NAME header line, keep the rest\nconst blocks = parts.map(block => block.replace(/^БЛОК_\\d+_\\w+\\n?/, '').trim()).filter(b => b.length > 5);\n\nif (blocks.length === 0) {\n  return [{ json: { chatId, text: rawResponse || 'Анализ не удался. Попробуйте ещё раз.' } }];\n}\n\nconst MAX = 3800;\nconst messages = [];\n\nfor (const block of blocks) {\n  if (block.length <= MAX) {\n    messages.push({ json: { chatId, text: block } });\n  } else {\n    // Split long block by newlines into chunks\n    const lines = block.split('\\n');\n    let chunk = '';\n    for (const line of lines) {\n      if ((chunk + '\\n' + line).length > MAX) {\n        if (chunk) messages.push({ json: { chatId, text: chunk.trim() } });\n        chunk = line;\n      } else {\n        chunk = chunk ? chunk + '\\n' + line : line;\n      }\n    }\n    if (chunk) messages.push({ json: { chatId, text: chunk.trim() } });\n  }\n}\n\nreturn messages;"
+      },
+      "id": "116615cf-cfe8-4d55-811e-04adb05ef38e",
+      "name": "Split Analysis into Blocks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        1264
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {}
+      },
+      "id": "ffb8d3b8-f03d-4df7-8aad-846860967c26",
+      "name": "Send Analysis Block",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1808,
+        1264
+      ],
+      "webhookId": "f0ef1d9f-3f6e-4826-a814-3625907788bd",
+      "credentials": {
+        "telegramApi": {
+          "id": "aabBD1pBUklyvsEu",
+          "name": "Управление проектами"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Is Audio or Voice?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Audio or Voice?": {
+      "main": [
+        [
+          {
+            "node": "File Size <= 20 MB?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Not Audio Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File Size <= 20 MB?": {
+      "main": [
+        [
+          {
+            "node": "Download Audio from Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send File Too Large Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Audio from Telegram": {
+      "main": [
+        [
+          {
+            "node": "Transcribe a recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe a recording": {
+      "main": [
+        [
+          {
+            "node": "Build TXT File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build TXT File": {
+      "main": [
+        [
+          {
+            "node": "Send TXT to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send TXT to Telegram": {
+      "main": [
+        [
+          {
+            "node": "Prepare Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Classification": {
+      "main": [
+        [
+          {
+            "node": "Classify Meeting Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Meeting Type": {
+      "main": [
+        [
+          {
+            "node": "Extract Meeting Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Meeting Type": {
+      "main": [
+        [
+          {
+            "node": "Switch Meeting Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Meeting Type": {
+      "main": [
+        [
+          {
+            "node": "Prompt: Interview",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prompt: Project Meeting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prompt: One-to-One",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prompt: Conference",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prompt: Content Meeting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prompt: Presentation / Other",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt: Interview": {
+      "main": [
+        [
+          {
+            "node": "Generate Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt: Project Meeting": {
+      "main": [
+        [
+          {
+            "node": "Generate Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt: One-to-One": {
+      "main": [
+        [
+          {
+            "node": "Generate Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt: Conference": {
+      "main": [
+        [
+          {
+            "node": "Generate Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt: Content Meeting": {
+      "main": [
+        [
+          {
+            "node": "Generate Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt: Presentation / Other": {
+      "main": [
+        [
+          {
+            "node": "Generate Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Analysis": {
+      "main": [
+        [
+          {
+            "node": "Split Analysis into Blocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Analysis into Blocks": {
+      "main": [
+        [
+          {
+            "node": "Send Analysis Block",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c9613fb5-77b9-47fe-9bbf-b51ad31c7b98",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7c9af3161fb70e7fc3a1d4d47a07b57a3bb3e2754846b7a114feac4faf727747"
+  },
+  "id": "OgliPn3jDatnqxkc",
+  "tags": []
+}
